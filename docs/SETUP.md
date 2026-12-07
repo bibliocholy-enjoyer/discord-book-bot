@@ -135,6 +135,7 @@ Fill in `.env`:
 | `HEARTBEAT_URL` | Leave empty locally |
 | `OWNER_ID` | Leave empty to DM errors to the application's owner; see below |
 | `SUPPORT_URL` | Optional: an invite to the bot's support server, shown at the end of `/help`. The deployed bot's is set in `fly.toml` |
+| `SETTINGS_DB` | Optional: a file to keep servers' `/settings` in, such as `settings.db`. Left empty, settings are forgotten whenever the bot restarts. The deployed bot's is set in `fly.toml` |
 
 `.env` is ignored by git. Never commit it or paste its contents anywhere.
 
@@ -150,6 +151,8 @@ It should log `Connected as <name> in 1 server(s)`. Then, in a server the bot is
 - `/book Dune` → the same card (the command can take a minute to appear the first time)
 - **Wrong book?** → a private menu; picking another match changes the card
 - 🗑️ → deletes the reply
+- `/settings` → a private panel; pick "Amazon store: amazon.co.uk", then `{Dune}` → a card
+  whose link says "Amazon UK"
 - Edit `{Dune}` to `{Circe}` in a message → its reply changes to Circe, in place
 
 To check lookups without Discord:
@@ -202,7 +205,8 @@ fly apps create discord-book-bot
 Create the volume that holds the usage log (see
 [HOW_IT_WORKS.md](HOW_IT_WORKS.md#what-the-bot-remembers)), and keep its daily snapshots
 for 30 days instead of the default 5. Skip this and the `USAGE_SALT` below to run without
-a log, and delete the `[mounts]` section and the `USAGE_DB` line of `fly.toml`:
+a log, and delete the `[mounts]` section and the `USAGE_DB` and `SETTINGS_DB` lines of
+`fly.toml` (servers' settings are then forgotten whenever the bot restarts):
 
 ```bash
 fly volumes create bookbot_data --size 1 --region iad

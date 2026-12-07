@@ -3,7 +3,7 @@
 *Effective October 17, 2026*
 
 BookBot is a Discord bot that replies to `{book title}` in a message, or to the `/book`
-command, with a card about the book. It is run by [NAME], an individual, not a company.
+command, with information and links about the book. It is run by [NAME], an individual, not a company.
 By adding BookBot to a server or to your account, or by using it, you agree to these terms.
 
 ## It's free, and offered as is

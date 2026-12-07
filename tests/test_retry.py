@@ -262,7 +262,7 @@ async def test_a_log_from_before_threads_were_kept_gains_the_column(tmp_path):
 def goodreads_pages(bot):
     """Give every book a Goodreads page, so a card lacking a cover links its title there."""
 
-    async def links_for(book):
+    async def links_for(book, settings=None):
         return Links(
             hardcover_book_url(book.id),
             f"https://www.goodreads.com/book/show/{book.id}",

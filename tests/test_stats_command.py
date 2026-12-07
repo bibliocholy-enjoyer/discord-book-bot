@@ -118,3 +118,28 @@ def test_a_long_report_is_split_between_messages():
 async def test_only_the_owner_can_see_the_stats(bot, monkeypatch):
     told = await run_stats(bot, monkeypatch, user_id=99)
     assert told == "Only the bot's owner can use this."
+
+
+async def test_the_report_counts_how_amazon_link_checks_went(bot, monkeypatch):
+    for store, source, result in [
+        ("gb", "local", "found"),
+        ("gb", "local", "missing"),
+        ("gb", "usual", "found"),
+        ("gb", "usual", "captcha"),
+        ("gb", "usual", "paused"),
+        ("gb", "", "search"),
+        ("de", "usual", "timeout"),
+    ]:
+        await bot.count_amazon_check(store, source, result)
+    told = await run_stats(bot, monkeypatch)
+    section = told.split("**Amazon link checks**\n")[1]
+    assert section.split("\n")[1:3] == [
+        "• **amazon.co.uk**: 4 checks: 2 found (1 the local edition), 1 missing, 1 captcha,"
+        " 0 timed out or failed; 1 not checked after a captcha; 1 search linked",
+        "• **amazon.de**: 1 check: 0 found (0 the local edition), 0 missing, 0 captcha,"
+        " 1 timed out or failed; 0 searches linked",
+    ]
+
+
+async def test_no_amazon_section_before_any_checks(bot, monkeypatch):
+    assert "Amazon link checks" not in await run_stats(bot, monkeypatch)

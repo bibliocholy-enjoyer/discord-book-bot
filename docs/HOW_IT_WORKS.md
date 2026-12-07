@@ -113,6 +113,12 @@ and genres, then the links, with the cover alongside. The title links to the boo
 unless Hardcover is missing its cover or blurb; then it goes to Goodreads or Amazon (a
 Goodreads search, if the bot doesn't know the book's page on either).
 
+A server can change two things with `/settings`: where the title links (always Goodreads,
+or always Amazon, instead), and which Amazon store the links go to. For a store other
+than amazon.com, the bot first checks that the book's page is there, as the
+[README](../README.md#amazon-stores) describes, which can add up to 2 seconds the first
+time a book is asked for in that store.
+
 This is the friendliest part of the code to experiment with. It is all in
 `bookbot/formatting.py`, which has its own guide at the top. You can see a sample reply
 in your web browser, without Discord or any accounts, by running:
@@ -159,6 +165,12 @@ reply it got, so that an edit can update that reply. For a message it no longer
 remembers (an older one, or one from before a restart), the bot looks through the
 channel for its reply instead and rebuilds it, which loses any **Wrong book?** choice.
 
+**Permanently, in a settings file:** each server's `/settings` choices (just the server's
+ID, the setting and when it last changed), and whether a book's page was there on an
+Amazon store when the bot last checked. A small SQLite file (`settings.db`) beside the
+usage log, set by `SETTINGS_DB`. Without it, settings are kept in memory until the bot
+restarts.
+
 **Permanently, in a usage log:** a small SQLite file (`usage.db`) on a Fly volume, so it
 survives deploys. It exists so the owner can see which servers use the bot and which
 books come up, and it is only written when `USAGE_DB` is set (the development bot leaves
@@ -187,7 +199,9 @@ from direct messages or from servers that haven't added the bot (where someone u
 `/book` from their own account). It also keeps one row per Hardcover book seen (title, authors,
 series, year, pages, genres, popularity), which comes from the lookup that was done anyway.
 And for the tip about `{…}` on `/book` replies, it keeps which people (by the same hash)
-have been shown it in each server, so each person only sees it once.
+have been shown it in each server, so each person only sees it once. And it counts how
+each check of a link to Amazon went (the store and the result, nothing about who asked or
+where), for `/stats`.
 
 Hardcover sometimes has several entries for one book. The log records whichever the bot
 matched, and a `book_merges` table (empty to begin with) says "treat book 3 as book 1".
@@ -229,7 +243,9 @@ backup.
 | `bookbot/parsing.py` | Finds the `{…}` parts of a message and splits "Title by Author" |
 | `bookbot/lookup.py` | Decides which book a query most likely means |
 | `bookbot/hardcover.py` | Asks Hardcover's API questions and reads its answers |
-| `bookbot/links.py` | Builds the Hardcover, Goodreads and Amazon links |
+| `bookbot/links.py` | Builds the Hardcover, Goodreads and Amazon links, and lists Amazon's stores |
+| `bookbot/amazon.py` | Checks that a link to an Amazon store other than amazon.com works |
+| `bookbot/settings.py` | Keeps each server's `/settings` choices (SQLite) |
 | `bookbot/formatting.py` | Decides what a reply looks like |
 | `bookbot/config.py` | Reads the bot's settings (its keys) |
 | `bookbot/usage.py` | Writes the usage log (SQLite) |

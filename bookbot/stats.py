@@ -139,6 +139,23 @@ REPORTS = [
 ]
 
 
+# How the bot's checks of its links to Amazon went (see amazon.py), by store. Not limited
+# to the servers or people the rest of the report is about: the log doesn't say whose
+# lookup a check was for.
+AMAZON_CHECKS = (
+    "SELECT store, SUM(result NOT IN ('paused', 'search')) AS checks,"
+    " SUM(result = 'found') AS found, SUM(result = 'missing') AS missing,"
+    " SUM(result = 'captcha') AS captcha, SUM(result = 'paused') AS paused,"
+    " SUM(result IN ('timeout', 'error')) AS failed, SUM(result = 'search') AS searches,"
+    " SUM(source = 'local' AND result = 'found') AS local_found"
+    " FROM amazon_checks GROUP BY store ORDER BY COUNT(*) DESC"
+)
+AMAZON_CHECKS_NOTE = (
+    "For every server and person. A link is checked only for a store other than"
+    " amazon.com, and only when the bot doesn't remember the answer."
+)
+
+
 @dataclass
 class Section:
     """One part of the report: a table, with a line about it above when there is one."""
@@ -402,6 +419,17 @@ def gather(
             columns = [d[0] for d in cursor.description]
             rows = [dict(row) for row in cursor.fetchall()]
             report.sections.append(Section(key, title, columns, rows))
+        # A log from before checks were counted doesn't have their table.
+        if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'amazon_checks'").fetchone():
+            cursor = db.execute(AMAZON_CHECKS)
+            columns = [d[0] for d in cursor.description]
+            rows = [dict(row) for row in cursor.fetchall()]
+            if rows:
+                report.sections.append(
+                    Section(
+                        "amazon_checks", "Amazon link checks", columns, rows, AMAZON_CHECKS_NOTE
+                    )
+                )
     finally:
         db.close()
     return report

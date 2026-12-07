@@ -4,6 +4,9 @@ What is stored: the book, when and where it was asked for (server and channel), 
 text typed inside the braces, a sentiment label for the message, a salted hash of the
 asker, and the ID of their message (for /book, of the bot's reply). What is not: the
 message text, user IDs, or names.
+
+It also counts how checks that the bot's links to Amazon work turn out (see amazon.py),
+with nothing about who asked or where.
 """
 
 import asyncio
@@ -69,6 +72,16 @@ CREATE TABLE IF NOT EXISTS tips_shown (
     user_hash TEXT NOT NULL,
     shown_at TEXT NOT NULL,
     PRIMARY KEY (guild_id, user_hash)
+);
+
+-- One row per check of a link to an Amazon store other than amazon.com (see amazon.py).
+CREATE TABLE IF NOT EXISTS amazon_checks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    checked_at TEXT NOT NULL,
+    store TEXT NOT NULL,                 -- the store's country: 'gb', 'de', ...
+    source TEXT NOT NULL,                -- 'local' or 'usual' edition; '' for a search
+    result TEXT NOT NULL                 -- 'found', 'missing', 'captcha', 'timeout',
+                                         -- 'error', 'paused', or 'search'
 );
 
 -- Filled in by hand: a duplicate Hardcover entry, and the one to count it as.
@@ -205,6 +218,10 @@ class UsageLog:
         """
         return await asyncio.to_thread(self._claim_tip, guild_id, user_id)
 
+    async def amazon_check(self, store: str, source: str, result: str) -> None:
+        """Count one check of a link to an Amazon store (see amazon.py)."""
+        await asyncio.to_thread(self._amazon_check, store, source, result)
+
     async def mentions_in_message(self, message_id: int) -> dict[str, int]:
         """The queries already recorded for a message, lowercased -> their row IDs."""
         return await asyncio.to_thread(self._mentions_in_message, message_id)
@@ -315,6 +332,13 @@ class UsageLog:
         with self._lock, self._db:
             self._db.executemany(
                 "DELETE FROM mentions WHERE id = ?", [(mention_id,) for mention_id in mention_ids]
+            )
+
+    def _amazon_check(self, store: str, source: str, result: str) -> None:
+        with self._lock, self._db:
+            self._db.execute(
+                "INSERT INTO amazon_checks (checked_at, store, source, result) VALUES (?, ?, ?, ?)",
+                (_now(), store, source, result),
             )
 
     def _mentions_in_message(self, message_id: int) -> dict[str, int]:

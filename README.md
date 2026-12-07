@@ -23,7 +23,11 @@ Try it out on [the BookBot HQ Discord server](https://discord.gg/6qjApAQ556), or
   can too, after confirming), and a "Wrong book?"
   button that privately offers them the other matches. On a reply to a message it keeps
   working, even after the bot restarts; on a `/book` reply it is there for 14 minutes.
-- The card's title links to the book on Hardcover, unless Hardcover has no cover or no
+- `/settings` lets people who can manage a server choose where card titles link
+  (Hardcover, Goodreads or Amazon) and which Amazon store the links go to, such as
+  Amazon UK. See [Amazon stores](#amazon-stores).
+- The card's title links to the book on Hardcover, unless the server chose otherwise in
+  `/settings`, or Hardcover has no cover or no
   blurb for it. Then it links to the book's Goodreads page, or its Amazon page, instead,
   or failing both, a Goodreads search. Once the cover and blurb are filled in on
   Hardcover, `/retry-missed` adds the cover to those cards and points their titles back
@@ -39,6 +43,25 @@ Try it out on [the BookBot HQ Discord server](https://discord.gg/6qjApAQ556), or
   the usage log, which is where it remembers who has seen it.
 - Optionally logs which books are asked for, and where, to a SQLite file (never message text
   or user IDs). See [Looking at the stats](#looking-at-the-stats).
+
+## Amazon stores
+
+By default the Amazon links go to amazon.com, as they always have. A server that picks
+another store in `/settings` gets links to that store instead, labeled with it ("Amazon
+UK"). An ID that works on amazon.com often has no page on another store, so for those
+the bot checks before linking:
+
+1. It tries the most popular edition Hardcover has for that store's country, in the same
+   language as the edition it would link on amazon.com (so a German server gets the
+   English edition on amazon.de, not the translation).
+2. Then the ID it would link on amazon.com, which works on most stores.
+3. If neither has a page, it links a search on that store.
+
+A check asks Amazon for the page and reads only its first 16 KB. It gives up after 2
+seconds altogether, and if Amazon answers with a captcha it links the ID anyway and leaves
+that store unchecked for 10 minutes. What each check found is remembered (pages for 30
+days, missing pages for 7), so a book asked for again needs no check. `/stats` counts how
+the checks went, including captchas, by store.
 
 ## Getting started on a Mac
 

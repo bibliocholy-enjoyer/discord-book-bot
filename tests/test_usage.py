@@ -161,7 +161,7 @@ async def bot(tmp_path, monkeypatch):
     async def find_book(client, query):
         return results[query]
 
-    async def links_for(book):
+    async def links_for(book, settings=None):
         return Links("https://h", "https://g", "https://a")
 
     monkeypatch.setattr(botmod, "find_book", find_book)
@@ -467,7 +467,7 @@ async def test_a_log_that_cannot_be_opened_does_not_stop_the_bot(tmp_path, monke
     async def find_book(client, query):
         return LookupResult(book=DUNE, alternatives=[DUNE])
 
-    async def links_for(book):
+    async def links_for(book, settings=None):
         return Links("https://h", "https://g", "https://a")
 
     monkeypatch.setattr(botmod, "find_book", find_book)

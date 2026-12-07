@@ -1,5 +1,16 @@
+from dataclasses import replace
+
 from bookbot.hardcover import Author, Book, Edition, book_from_search_document
-from bookbot.links import Links, build_links, pick_amazon_id, pick_goodreads_id, title_url
+from bookbot.links import (
+    AMAZON_STORES,
+    US_STORE,
+    Links,
+    amazon_candidates,
+    build_links,
+    pick_amazon_id,
+    pick_goodreads_id,
+    title_url,
+)
 
 BOOK = Book(
     id=7,
@@ -105,3 +116,77 @@ def test_title_links_to_goodreads_then_amazon_when_hardcover_lacks_something():
     assert title_url(no_cover, amazon_only) == DIRECT.amazon
     # Hardcover's page has little to show, so even a search is better.
     assert title_url(no_cover, SEARCHES) == SEARCHES.goodreads
+
+
+def test_title_follows_the_servers_choice_of_site_whether_or_not_hardcover_is_complete():
+    no_cover = Book(id=7, title="Dune", description="Arrakis.")
+    for book in (COMPLETE, no_cover):
+        for links in (DIRECT, SEARCHES):
+            assert title_url(book, replace(links, title_site="goodreads")) == links.goodreads
+            # A search on Amazon, rather than Hardcover, when there is no page.
+            assert title_url(book, replace(links, title_site="amazon")) == links.amazon
+
+
+def test_a_page_on_another_amazon_store_counts_as_a_page_for_an_incomplete_book():
+    no_cover = Book(id=7, title="Dune", description="Arrakis.")
+    uk_page = Links(DIRECT.hardcover, SEARCHES.goodreads, "https://www.amazon.co.uk/dp/B000")
+    assert title_url(no_cover, uk_page) == uk_page.amazon
+
+
+# --- Other Amazon stores -------------------------------------------------------------------
+
+UK, GERMANY = AMAZON_STORES["gb"], AMAZON_STORES["de"]
+
+
+def test_stores_link_to_their_own_site():
+    assert UK.page_url("B000") == "https://www.amazon.co.uk/dp/B000"
+    assert UK.search_url("Dune Frank Herbert") == (
+        "https://www.amazon.co.uk/s?k=Dune+Frank+Herbert&i=stripbooks"
+    )
+    assert AMAZON_STORES["jp"].page_url("B000") == "https://www.amazon.co.jp/dp/B000"
+    assert (US_STORE.label, UK.label, GERMANY.label) == ("Amazon", "Amazon UK", "Amazon DE")
+    # Discord's menus take at most 25 options.
+    assert list(AMAZON_STORES)[0] == "us" and len(AMAZON_STORES) <= 25
+
+
+def local(id, country, language="en", asin=None, isbn_10=None, is_audio=False):
+    return Edition(
+        id=id,
+        asin=asin,
+        isbn_10=isbn_10,
+        is_audio=is_audio,
+        country=country,
+        language=language,
+    )
+
+
+def test_the_stores_own_edition_comes_first_then_the_usual_id():
+    us = local(1, "us", asin="B0US")
+    uk_print = local(2, "gb", isbn_10="1408855658")
+    uk_ebook = local(3, "gb", asin="B0UK")
+    # The more popular UK edition, whichever kind of ID it has.
+    assert amazon_candidates([us, uk_print, uk_ebook], UK) == [
+        ("local", "1408855658"),
+        ("usual", "B0US"),
+    ]
+    # Only the usual one where Hardcover has no edition for that country.
+    assert amazon_candidates([us], GERMANY) == [("usual", "B0US")]
+    # The same ID isn't tried twice.
+    assert amazon_candidates([uk_ebook], UK) == [("local", "B0UK")]
+    assert amazon_candidates([], UK) == []
+
+
+def test_a_translation_or_audiobook_is_not_the_local_edition():
+    english = local(1, "us", asin="B0EN")
+    german = local(2, "de", "de", isbn_10="3551551677")
+    german_audio_in_english = local(3, "de", asin="B0AUDIO", is_audio=True)
+    english_for_germany = local(4, "de", isbn_10="0747532745")
+    editions = [english, german, german_audio_in_english]
+    assert amazon_candidates(editions, GERMANY) == [("usual", "B0EN")]
+    assert amazon_candidates([*editions, english_for_germany], GERMANY)[0] == (
+        "local",
+        "0747532745",
+    )
+    # Hardcover often doesn't know an edition's language; then the local one is tried.
+    unknown = Edition(id=5, asin="B0X", isbn_10=None, is_audio=False, country="de")
+    assert amazon_candidates([unknown], GERMANY) == [("local", "B0X")]

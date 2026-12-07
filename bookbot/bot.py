@@ -14,6 +14,7 @@ import discord
 from discord import app_commands
 from discord.ext import tasks
 
+from .amazon import AmazonLinks
 from .config import Config
 from .formatting import (
     alternative_label,
@@ -24,17 +25,22 @@ from .formatting import (
 )
 from .hardcover import Book, HardcoverClient, HardcoverError
 from .links import (
+    AMAZON_STORES,
+    US_STORE,
     Links,
+    amazon_candidates,
     amazon_search_url,
     build_links,
     goodreads_search_url,
     hardcover_book_id,
     hardcover_book_url,
     hardcover_search_url,
+    title_and_author,
 )
 from .lookup import LookupResult, find_book
 from .parsing import MAX_QUERIES_PER_MESSAGE, extract_queries
 from .sentiment import score_message
+from .settings import DEFAULTS, ServerSettings, SettingsDB
 from .stats import OWNER_CHOICES, Report, Section, gather
 from .usage import Incomplete, Miss, Origin, UsageLog, hash_user
 
@@ -133,6 +139,8 @@ class Reply:
     # The found books' cards, by position, kept up to date as books are switched.
     cards: list[Card] = field(default_factory=list)
     message: discord.Message | None = None
+    # The settings of the server the reply is in, which a switched book's card follows.
+    settings: ServerSettings = DEFAULTS
 
 
 def log_deleted(reply: discord.Message, by: str) -> None:
@@ -344,7 +352,7 @@ class MatchSelect(
             card = reply.cards[self.embed_index]
             card.book = book
             card.embed = reply.embeds[self.embed_index] = book_embed(
-                book, await bot.links_for(book), self.embed_index
+                book, await bot.links_for(book, reply.settings), self.embed_index
             )
             reply.selected[self.embed_index] = book.id
             await bot.record_switch(reply, self.embed_index, book)
@@ -361,6 +369,107 @@ class MatchSelect(
         # In the background, so the requester's menu updates without waiting on it.
         bot.spawn(bot.ensure_covers(reply.message, reply.embeds, edited))
         await interaction.edit_original_response(view=picker_view(self.message_id, reply))
+
+
+# The choices /settings offers for where card titles link, in the order shown. Discord
+# allows 100 characters in a description.
+TITLE_LINK_CHOICES = {
+    "hardcover": (
+        "Hardcover",
+        "Or Goodreads or Amazon when Hardcover has no cover or blurb for the book",
+    ),
+    "goodreads": ("Goodreads", "The book's page, or a search link when there is none"),
+    "amazon": (
+        "Amazon",
+        "The book's page on the Amazon store below, or a search link when there is none",
+    ),
+}
+
+
+def settings_text(guild_name: str, persistent: bool = True) -> str:
+    """What the /settings panel says above its menus."""
+    text = f"**BookBot settings for {discord.utils.escape_markdown(guild_name)}**"
+    if not persistent:
+        text += "\n-# These are forgotten when the bot restarts, because SETTINGS_DB isn't set."
+    return text
+
+
+def settings_view(settings: ServerSettings) -> discord.ui.View:
+    """The /settings panel's menus, each showing the server's current choice."""
+    title = discord.ui.Select(
+        placeholder="Book titles link to…",
+        options=[
+            discord.SelectOption(
+                label=f"Book titles link to {label}",
+                value=value,
+                description=description,
+                default=value == settings.title_link,
+            )
+            for value, (label, description) in TITLE_LINK_CHOICES.items()
+        ],
+    )
+    store = discord.ui.Select(
+        placeholder="Amazon store…",
+        options=[
+            discord.SelectOption(
+                label=f"Amazon store: {store.host.removeprefix('www.')}",
+                value=country,
+                description=store.name,
+                emoji=store.flag,
+                default=country == settings.amazon_store,
+            )
+            for country, store in AMAZON_STORES.items()
+        ],
+    )
+    view = discord.ui.View(timeout=None)
+    view.add_item(SettingSelect("title_link", title))
+    view.add_item(SettingSelect("amazon_store", store))
+    return view
+
+
+class SettingSelect(
+    discord.ui.DynamicItem[discord.ui.Select], template=r"bookbot:setting:(?P<name>[a-z_]+)"
+):
+    """One menu of the /settings panel, which saves a server's choice as soon as it is made.
+
+    Only whoever opened the panel can see it, and only someone allowed to use /settings
+    can open one: Discord sees to that (Manage Server, unless the server has changed who
+    may use the command), so the menu doesn't check again. It keeps working after a
+    restart, since the setting's name is in its custom_id.
+    """
+
+    def __init__(self, name: str, select: discord.ui.Select):
+        select.custom_id = f"bookbot:setting:{name}"
+        super().__init__(select)
+        self.name = name
+
+    @classmethod
+    async def from_custom_id(
+        cls, interaction: discord.Interaction, item: discord.ui.Select, match: re.Match[str]
+    ):
+        return cls(match["name"], item)
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        bot: BookBot = interaction.client
+        guild = interaction.guild
+        if guild is None:
+            await interaction.response.send_message("Settings are for servers.", ephemeral=True)
+            return
+        try:
+            settings = await bot.settings.change(guild.id, self.name, self.item.values[0])
+        except ValueError:
+            # A menu from an older version of the bot, offering something it no longer does.
+            settings = await bot.settings.for_server(guild.id)
+            await interaction.response.edit_message(
+                content="That choice isn't available any more. Pick again:",
+                view=settings_view(settings),
+            )
+            return
+        log.info("Server %s changed %s to %s", guild.id, self.name, self.item.values[0])
+        await interaction.response.edit_message(
+            content=settings_text(guild.name, bot.settings.persistent),
+            view=settings_view(settings),
+        )
 
 
 def error_key(error: Exception) -> str:
@@ -625,6 +734,18 @@ def _stats_line(key: str, row: dict) -> str:
             f"({row['users_count']} readers) and `{row['other_id']}` by "
             f"{text(row['other_authors'])} ({row['other_users_count']} readers)"
         )
+    if key == "amazon_checks":
+        store = AMAZON_STORES.get(row["store"])
+        name = store.host.removeprefix("www.") if store else row["store"]
+        parts = [
+            f"{_count(row['checks'] or 0, 'check', 'checks')}: {row['found'] or 0} found"
+            f" ({row['local_found'] or 0} the local edition), {row['missing'] or 0} missing,"
+            f" {row['captcha'] or 0} captcha, {row['failed'] or 0} timed out or failed",
+        ]
+        if row["paused"]:
+            parts.append(f"{row['paused']} not checked after a captcha")
+        parts.append(f"{_count(row['searches'] or 0, 'search', 'searches')} linked")
+        return f"• **{text(name)}**: " + "; ".join(parts)
     return "• " + ", ".join(text(value) for value in row.values())
 
 
@@ -641,7 +762,7 @@ def help_text(application_id: int, support_url: str | None) -> str:
     """What /help says. Links are in <> so Discord doesn't add previews under them."""
     install = f"https://discord.com/oauth2/authorize?client_id={application_id}"
     text = (
-        "Put a book in curly braces in a message and I'll reply with a card about it: "
+        "Put a book in curly braces in a message and I'll reply with info and links: "
         "`{The Everlasting}`, or add the author if I find the wrong one: "
         "`{The Everlasting by Alix E. Harrow}`. "
         f"Up to {MAX_QUERIES_PER_MESSAGE} books in one message get one combined reply. "
@@ -651,6 +772,10 @@ def help_text(application_id: int, support_url: str | None) -> str:
         "• **Wrong book?** shows the other matches, just to you\n"
         "• **Delete** removes the reply\n"
         "• Editing your message updates the reply, and taking out the braces removes it\n"
+        "\n"
+        "**Settings**\n"
+        "People who manage the server can use `/settings` to choose where book titles "
+        "link to, and for Amazon links, which Amazon store is used.\n"
         "\n"
         "**Add me**\n"
         f"<{install}>\n"
@@ -710,6 +835,16 @@ class BookBot(discord.Client):
         # For each message being handled right now: a lock, and how many are using it.
         self._locks: dict[int, tuple[asyncio.Lock, int]] = {}
         self._background_tasks: set[asyncio.Task] = set()
+        # Without the file, settings are kept in memory, as they are if it can't be opened;
+        # the owner is told about that once the bot is connected (see setup_hook).
+        self._settings_error: Exception | None = None
+        try:
+            self.settings = SettingsDB(config.settings_db)
+        except Exception as error:
+            log.exception("Could not open the settings file; keeping settings in memory")
+            self._settings_error = error
+            self.settings = SettingsDB(None)
+        self.amazon: AmazonLinks
         self.usage: UsageLog | None = None
         # If the log can't be opened the bot still runs, without recording; the owner is
         # told once it is connected (see setup_hook).
@@ -724,7 +859,8 @@ class BookBot(discord.Client):
     async def setup_hook(self) -> None:
         self._session = aiohttp.ClientSession()
         self.hardcover = HardcoverClient(self._session, self.config.hardcover_token)
-        self.add_dynamic_items(DeleteButton, WrongBookButton, MatchSelect)
+        self.amazon = AmazonLinks(self._session, self.settings, self.count_amazon_check)
+        self.add_dynamic_items(DeleteButton, WrongBookButton, MatchSelect, SettingSelect)
 
         if self._owner_id is None:
             app = await self.application_info()
@@ -744,6 +880,19 @@ class BookBot(discord.Client):
         @app_commands.allowed_contexts(guilds=True, dms=True, private_channels=True)
         async def help_(interaction: discord.Interaction):
             await self.handle_help(interaction)
+
+        # Only in servers that have added the bot, and by default only to people who can
+        # manage the server. A server can let others use it, in Server Settings >
+        # Integrations, which is why the panel doesn't check Manage Server itself.
+        @self.tree.command(
+            name="settings",
+            description="Choose where book titles link and which Amazon store to use",
+        )
+        @app_commands.allowed_installs(guilds=True, users=False)
+        @app_commands.allowed_contexts(guilds=True, dms=False, private_channels=False)
+        @app_commands.default_permissions(manage_guild=True)
+        async def settings(interaction: discord.Interaction):
+            await self.handle_settings(interaction)
 
         # Only offered in a DM with the bot, so that no server's list of commands has one
         # its members can't use. Anyone can see it there, but it only works for the owner.
@@ -794,6 +943,11 @@ class BookBot(discord.Client):
             log.warning("Could not fetch application emojis; using %s", ERROR_REACTION)
 
         await self.report_usage_log_failure()
+        if self._settings_error:
+            await self.report_error(
+                "opening the settings file (settings are only kept in memory)",
+                self._settings_error,
+            )
 
         self.tree.on_error = self._on_command_error
         self._sync_task = asyncio.create_task(self._sync_commands())
@@ -824,25 +978,46 @@ class BookBot(discord.Client):
         await self._session.close()
         if self.usage:
             self.usage.close()
+        self.settings.close()
 
     async def on_ready(self) -> None:
         log.info("Connected as %s in %d server(s)", self.user, len(self.guilds))
 
     # --- Looking things up -------------------------------------------------------------
 
-    async def links_for(self, book: Book) -> Links:
-        """Direct Goodreads/Amazon links when possible, search links if that lookup fails."""
+    async def links_for(self, book: Book, settings: ServerSettings = DEFAULTS) -> Links:
+        """Direct Goodreads/Amazon links when possible, search links if that lookup fails.
+
+        The Amazon link is to the store in `settings`, and the title links where they say.
+        """
+        store = settings.store
         try:
             editions, goodreads_ids = await self.hardcover.external_ids(book.id)
         except HardcoverError as error:
             log.warning("Falling back to search links for book %s: %s", book.id, error)
-            name = " ".join([book.title, *book.author_names[:1]])
-            return Links(
+            name = title_and_author(book)
+            links = Links(
                 hardcover=hardcover_book_url(book.id),
                 goodreads=goodreads_search_url(name),
-                amazon=amazon_search_url(name),
+                amazon=amazon_search_url(name, store),
             )
-        return build_links(book, editions, goodreads_ids)
+        else:
+            links = build_links(book, editions, goodreads_ids)
+            if store is not US_STORE:
+                # Searching by title and author, rather than by ISBN, since the ISBNs
+                # Hardcover has are mostly of editions this store didn't have a page for.
+                amazon = await self.amazon.link(
+                    store,
+                    amazon_candidates(editions, store),
+                    amazon_search_url(title_and_author(book), store),
+                )
+                links = replace(links, amazon=amazon)
+        return replace(links, amazon_label=store.label, title_site=settings.title_link)
+
+    async def count_amazon_check(self, store: str, source: str, result: str) -> None:
+        """Count a check of a link to Amazon in the usage log, if there is one."""
+        if self.usage:
+            await self.usage.amazon_check(store, source, result)
 
     async def _respond(
         self,
@@ -851,15 +1026,16 @@ class BookBot(discord.Client):
         origin: Origin | None = None,
         content: str | None = None,
         where: str | None = None,
+        settings: ServerSettings = DEFAULTS,
     ) -> tuple[dict, Reply | None]:
         """Look up every query; return the reply's keyword arguments and what to remember.
 
         With an `origin`, the lookups are also written to the usage log. `content` is the
         message they came from, used only to score its sentiment and never stored. `where`
-        is as in _look_up.
+        is as in _look_up, and `settings` the server's.
         """
         cards = await self._look_up(queries, origin, content, where=where)
-        return await self._compose(cards, requester_id)
+        return await self._compose(cards, requester_id, settings=settings)
 
     async def _look_up(
         self,
@@ -905,21 +1081,28 @@ class BookBot(discord.Client):
         return cards
 
     async def _compose(
-        self, cards: list[Card], requester_id: int, embeds: list[discord.Embed] | None = None
+        self,
+        cards: list[Card],
+        requester_id: int,
+        embeds: list[discord.Embed] | None = None,
+        settings: ServerSettings = DEFAULTS,
     ) -> tuple[dict, Reply | None]:
         """Turn cards into a reply's keyword arguments and what to remember for its menu.
 
-        `embeds` is the list to fill, when the reply already exists and has one.
+        `embeds` is the list to fill, when the reply already exists and has one, and
+        `settings` the settings of the server it is in.
         """
         found = [card for card in cards if card.book]
+        new = [card for card in found if card.embed is None]
+        # All at once, since each can wait a moment on Hardcover, and on Amazon too.
+        links = await asyncio.gather(*(self.links_for(card.book, settings) for card in new))
+        for card, card_links in zip(new, links, strict=True):
+            card.embed = book_embed(card.book, card_links)
         for index, card in enumerate(found):
-            if card.embed is None:
-                card.embed = book_embed(card.book, await self.links_for(card.book), index)
-            else:
-                card.embed.color = card_color(index)  # it may have moved up or down
+            card.embed.color = card_color(index)  # it may have moved up or down
         embeds = [] if embeds is None else embeds
         embeds[:] = [card.embed for card in found]
-        missing = [not_found_line(card.query) for card in cards if not card.book]
+        missing = [not_found_line(card.query, settings.store) for card in cards if not card.book]
 
         menus = [
             (index, card.alternatives)
@@ -937,7 +1120,9 @@ class BookBot(discord.Client):
         mention_ids = {
             index: card.mention_id for index, card in enumerate(found) if card.mention_id
         }
-        return kwargs, Reply(requester_id, embeds, menus, selected, mention_ids, found)
+        return kwargs, Reply(
+            requester_id, embeds, menus, selected, mention_ids, found, settings=settings
+        )
 
     # --- Usage log ---------------------------------------------------------------------
 
@@ -1191,7 +1376,8 @@ class BookBot(discord.Client):
         cards = await self._look_up(
             queries, message_origin(message), message.content, known, logged, where
         )
-        kwargs, reply = await self._compose(cards, message.author.id, embeds)
+        settings = await self.settings_for(message.guild)
+        kwargs, reply = await self._compose(cards, message.author.id, embeds, settings)
         if sent is not None:
             try:
                 # An edit leaves alone whatever it isn't given, so the text and buttons
@@ -1277,7 +1463,10 @@ class BookBot(discord.Client):
                 # Only the matches' hour has passed: the cards are still here, and using
                 # those same ones keeps a later edit to the message in step with a pick.
                 sent = answered.message
-                _, reply = await self._compose(answered.cards, requester_id, answered.embeds)
+                settings = await self.settings_for(sent.guild)
+                _, reply = await self._compose(
+                    answered.cards, requester_id, answered.embeds, settings
+                )
             else:
                 reply = await self._search_again(sent, asked_id, requester_id)
             if reply is None:
@@ -1321,7 +1510,8 @@ class BookBot(discord.Client):
         mention_ids = {
             index: card.mention_id for index, card in enumerate(found) if card.mention_id
         }
-        return Reply(requester_id, embeds, menus, selected, mention_ids, found)
+        settings = await self.settings_for(sent.guild)
+        return Reply(requester_id, embeds, menus, selected, mention_ids, found, settings)
 
     # --- /book ----------------------------------------------------------------------------
 
@@ -1335,7 +1525,13 @@ class BookBot(discord.Client):
         async def respond():
             tip = asyncio.create_task(self._wants_tip(interaction))
             cards = await self._look_up([query], command_origin(interaction), where=where)
-            kwargs, reply = await self._compose(cards, interaction.user.id)
+            # Only a server that has added the bot has settings: elsewhere, someone is using
+            # the bot from their own account.
+            server = interaction.guild
+            if server is not None and not interaction.is_guild_integration():
+                server = None
+            settings = await self.settings_for(server)
+            kwargs, reply = await self._compose(cards, interaction.user.id, settings=settings)
             if await tip:
                 # Later edits to the reply only change its cards and buttons, so it stays.
                 kwargs["content"] = "\n".join(filter(None, [kwargs.get("content"), BOOK_TIP]))
@@ -1377,6 +1573,31 @@ class BookBot(discord.Client):
         if claimed is None:
             self._braces_servers.add(guild.id)
         return bool(claimed)
+
+    async def settings_for(self, guild: discord.Guild | None) -> ServerSettings:
+        """A server's settings; the defaults in a DM, or if they can't be read."""
+        try:
+            return await self.settings.for_server(getattr(guild, "id", None))
+        except Exception as error:
+            await self.report_error("reading a server's settings", error)
+            return DEFAULTS
+
+    # --- /settings -------------------------------------------------------------------------
+
+    async def handle_settings(self, interaction: discord.Interaction) -> None:
+        """Show the server's settings, privately, with menus to change them."""
+        guild = interaction.guild
+        if guild is None or not interaction.is_guild_integration():
+            await interaction.response.send_message(
+                "Settings are for servers that have added BookBot.", ephemeral=True
+            )
+            return
+        settings = await self.settings.for_server(guild.id)
+        await interaction.response.send_message(
+            settings_text(guild.name, self.settings.persistent),
+            view=settings_view(settings),
+            ephemeral=True,
+        )
 
     # --- /help -----------------------------------------------------------------------------
 
@@ -1693,8 +1914,9 @@ class BookBot(discord.Client):
                 return None
             if dry_run:
                 return sent, books
+            settings = await self.settings_for(sent.guild)
             for embed, book in to_fill:
-                fill_in_card(embed, book)
+                fill_in_card(embed, book, settings.title_link)
             try:
                 shown = await sent.edit(embeds=embeds)
             except discord.NotFound:
