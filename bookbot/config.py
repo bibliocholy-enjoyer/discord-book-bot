@@ -11,6 +11,7 @@ class Config:
     usage_db: str | None = None
     usage_salt: str | None = None
     support_url: str | None = None
+    settings_db: str | None = None  # servers' settings; kept in memory only without it
 
     @classmethod
     def from_env(cls) -> "Config":
@@ -32,4 +33,5 @@ class Config:
             usage_db=usage_db,
             usage_salt=usage_salt,
             support_url=os.getenv("SUPPORT_URL") or None,
+            settings_db=os.getenv("SETTINGS_DB") or None,
         )

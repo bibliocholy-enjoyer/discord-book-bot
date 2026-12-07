@@ -120,7 +120,7 @@ async def bot(tmp_path, monkeypatch):
         bot.lookups.append(query)
         return RESULTS[query.casefold()]
 
-    async def links_for(book):
+    async def links_for(book, settings=None):
         return Links(hardcover_book_url(book.id), "https://g", "https://a")
 
     async def report_error(where, error):

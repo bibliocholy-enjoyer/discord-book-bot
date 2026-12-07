@@ -41,6 +41,9 @@ in a server that hasn't added the bot.
 
 When you edit a `{…}` out of a message, its entry is removed from the log.
 
+For each server, the bot keeps the choices made in `/settings`, and when each was last
+changed. It does not keep who made them.
+
 The log also keeps details of each book that was looked up (its title, authors, series
 and so on) from [Hardcover](https://hardcover.app).
 
@@ -58,6 +61,9 @@ advertising.
 
 - **Hardcover** receives the title you asked for, in order to find the book. Nothing
   about you or your server is sent with it.
+- **Amazon** receives a request from the bot for a book's page, when a server has chosen
+  an Amazon store other than amazon.com, to check that the link works. It names the book
+  and nothing else: nothing about you or your server is sent with it.
 - **Fly.io** hosts the bot and its log, in the United States.
 - **Discord** delivers messages to and from the bot, under
   [Discord's own privacy policy](https://discord.com/privacy).

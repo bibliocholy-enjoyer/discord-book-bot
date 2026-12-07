@@ -1,5 +1,5 @@
-# The bot only makes outbound connections (to Discord and Hardcover), so there are no
-# services or ports: just one small machine that must always be running.
+# The bot only makes outbound connections (to Discord, Hardcover and Amazon), so there are
+# no services or ports: just one small machine that must always be running.
 app = "discord-book-bot"
 primary_region = "iad"
 
@@ -10,7 +10,8 @@ primary_region = "iad"
 [[restart]]
   policy = "always"
 
-# The usage log (see docs/HOW_IT_WORKS.md) lives on a volume so it survives deploys.
+# The usage log and servers' settings (see docs/HOW_IT_WORKS.md) live on a volume so they
+# survive deploys.
 # Create it once with: fly volumes create bookbot_data --size 1 --region iad
 [mounts]
   source = "bookbot_data"
@@ -18,4 +19,5 @@ primary_region = "iad"
 
 [env]
   USAGE_DB = "/data/usage.db"
+  SETTINGS_DB = "/data/settings.db"
   SUPPORT_URL = "https://discord.gg/6qjApAQ556"

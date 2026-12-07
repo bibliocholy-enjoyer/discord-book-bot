@@ -37,7 +37,10 @@ query ExternalIds($book_id: Int!) {
     id
     asin
     isbn_10
+    isbn_13
     reading_format { format }
+    country { code2 }
+    language { code2 }
   }
   book_mappings(
     where: {book_id: {_eq: $book_id}, platform: {name: {_eq: "goodreads"}}}, limit: 50
@@ -108,6 +111,11 @@ class Edition:
     asin: str | None
     isbn_10: str | None
     is_audio: bool
+    isbn_13: str | None = None
+    # Lowercase two-letter codes, as Hardcover has them: the country it was published for
+    # ("gb") and its language ("en"). Often missing, and now and then wrong.
+    country: str | None = None
+    language: str | None = None
 
 
 def book_from_search_document(doc: dict) -> Book:
@@ -170,6 +178,9 @@ class HardcoverClient:
                 asin=e.get("asin") or None,
                 isbn_10=e.get("isbn_10") or None,
                 is_audio=(e.get("reading_format") or {}).get("format") == "Listened",
+                isbn_13=e.get("isbn_13") or None,
+                country=((e.get("country") or {}).get("code2") or "").lower() or None,
+                language=((e.get("language") or {}).get("code2") or "").lower() or None,
             )
             for e in data.get("editions") or []
         ]

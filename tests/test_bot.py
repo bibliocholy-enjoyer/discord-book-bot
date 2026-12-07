@@ -77,7 +77,7 @@ async def bot(monkeypatch):
     async def find_book(client, query):
         return RESULTS[query]
 
-    async def links_for(book):
+    async def links_for(book, settings=None):
         return Links("https://h", "https://g", "https://a")
 
     monkeypatch.setattr(botmod, "find_book", find_book)

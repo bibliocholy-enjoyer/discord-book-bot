@@ -57,7 +57,9 @@ What is known about a book
     book.cover_url        address of the cover image, or None
 
 `links` has the three addresses for the book: links.hardcover, links.goodreads and
-links.amazon. title_url(book, links) is the one the card's title links to. Almost
+links.amazon, and links.amazon_label, which is "Amazon" or, for a server that chose
+another Amazon store, says which ("Amazon UK"). title_url(book, links) is the one the
+card's title links to. Almost
 anything can be missing for an obscure book, so check before using it (`if book.pages:`),
 or the card will say "None".
 """
@@ -68,6 +70,8 @@ import discord
 
 from .hardcover import Book
 from .links import (
+    US_STORE,
+    AmazonStore,
     Links,
     amazon_search_url,
     goodreads_search_url,
@@ -127,8 +131,8 @@ def book_embed(book: Book, links: Links, position: int = 0) -> discord.Embed:
     #
     # The whole field links to the book, author's name included: Discord gives the field
     # one link (the url= further down) and it can't cover just the title. That link is
-    # Hardcover, or Goodreads or Amazon when Hardcover lacks the cover or blurb; see
-    # title_url in links.py.
+    # Hardcover, or Goodreads or Amazon when Hardcover lacks the cover or blurb, or
+    # whichever of those the server chose in /settings; see title_url in links.py.
     #
     # Discord allows 256 characters here. Escaping can double a title's length, so it is
     # cut to 120 first, and the authors are left off if they wouldn't fit.
@@ -146,7 +150,7 @@ def book_embed(book: Book, links: Links, position: int = 0) -> discord.Embed:
     # Line 4: where to find the book.
     links_line = (
         f"[Hardcover]({links.hardcover}) · [Goodreads]({links.goodreads})"
-        f" · [Amazon]({links.amazon})"
+        f" · [{links.amazon_label}]({links.amazon})"
     )
 
     # To add a line, build it here and put it in the list below, in the position you want
@@ -172,7 +176,7 @@ def book_embed(book: Book, links: Links, position: int = 0) -> discord.Embed:
     return embed
 
 
-def fill_in_card(embed: discord.Embed, book: Book) -> None:
+def fill_in_card(embed: discord.Embed, book: Book, title_site: str = "hardcover") -> None:
     """Change a card made when Hardcover lacked the cover or blurb, now that it has both.
 
     Of everything on the card, those two only decide the cover and where the title links
@@ -180,8 +184,12 @@ def fill_in_card(embed: discord.Embed, book: Book) -> None:
     too, so the facts line is put in or replaced as well; the rest is left as it is. A
     change to book_embed that shows the blurb, or anything else that comes with it, needs
     one here too.
+
+    `title_site` is where the server wants titles to link (see title_url in links.py).
+    Only for Hardcover does the title depend on the cover and blurb.
     """
-    embed.url = hardcover_book_url(book.id)
+    if title_site == "hardcover":
+        embed.url = hardcover_book_url(book.id)
     embed.set_thumbnail(url=book.cover_url)
     facts = facts_text(book)
     if facts:
@@ -255,18 +263,19 @@ def facts_text(book: Book) -> str:
 # --- Other text the bot sends ----------------------------------------------------------
 
 
-def not_found_line(query: str) -> str:
-    """What the bot says when it can't find a book. `query` is what the person typed."""
+def not_found_line(query: str, store: AmazonStore = US_STORE) -> str:
+    """What the bot says when it can't find a book. `query` is what the person typed, and
+    `store` the Amazon store the server chose."""
     shown = escape(query)
     goodreads = goodreads_search_url(query)
-    amazon = amazon_search_url(query)
+    amazon = amazon_search_url(query, store)
     # The <angle brackets> around the addresses stop Discord from adding a large preview
     # of each search page under the message.
     # "Search for it" is part of the first link, so it is clear that the links run the
     # search rather than just opening the sites.
     return (
         f"Couldn't find **{shown}** on Hardcover."
-        f" [Search for it on Goodreads](<{goodreads}>) or [Amazon](<{amazon}>)."
+        f" [Search for it on Goodreads](<{goodreads}>) or [{store.label}](<{amazon}>)."
     )
 
 
