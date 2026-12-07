@@ -400,7 +400,7 @@ def settings_view(settings: ServerSettings) -> discord.ui.View:
         placeholder="Book titles link to…",
         options=[
             discord.SelectOption(
-                label=f"Card titles link to {label}",
+                label=f"Book titles link to {label}",
                 value=value,
                 description=description,
                 default=value == settings.title_link,

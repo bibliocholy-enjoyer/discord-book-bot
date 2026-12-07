@@ -3,7 +3,7 @@
 *Effective October 17, 2026*
 
 BookBot is a Discord bot that replies to `{book title}` in a message, or to the `/book`
-command, with a card about the book. It is run by [NAME], an individual, not a company.
+command, with information and links about the book. It is run by [NAME], an individual, not a company.
 This page says what it reads, what it keeps, and who else sees any of it.
 
 ## What the bot reads
@@ -70,7 +70,7 @@ advertising.
 
 Nobody else receives any of it.
 
-The book cards link to Hardcover, Goodreads and Amazon. Those links carry no information
+BookBot's replies link to Hardcover, Goodreads and Amazon. Those links carry no information
 about you, and there is no affiliate or tracking code in them, but those sites have their
 own privacy policies once you click through.
 
