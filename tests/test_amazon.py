@@ -86,8 +86,7 @@ async def test_the_local_edition_is_linked_when_its_page_is_there(checks):
     assert await checker.link(UK, CANDIDATES, SEARCH) == "https://www.amazon.co.uk/dp/LOCAL"
     assert site.asked == ["LOCAL"]
     assert checks == [("gb", "local", "found")]
-    # It says what it is, rather than passing for a browser.
-    assert site.headers[0]["User-Agent"].startswith("BookBot/")
+    assert site.headers[0]["User-Agent"] == amazon.USER_AGENT
 
 
 async def test_a_missing_page_moves_on_to_the_next_id(checks):
