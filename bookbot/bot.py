@@ -885,7 +885,8 @@ class BookBot(discord.Client):
         # manage the server. A server can let others use it, in Server Settings >
         # Integrations, which is why the panel doesn't check Manage Server itself.
         @self.tree.command(
-            name="settings", description="Choose where BookBot's book title links go in this server"
+            name="settings",
+            description="Choose where book titles link and which Amazon store to use",
         )
         @app_commands.allowed_installs(guilds=True, users=False)
         @app_commands.allowed_contexts(guilds=True, dms=False, private_channels=False)
