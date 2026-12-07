@@ -378,10 +378,10 @@ TITLE_LINK_CHOICES = {
         "Hardcover",
         "Or Goodreads or Amazon when Hardcover has no cover or blurb for the book",
     ),
-    "goodreads": ("Goodreads", "The book's page, or a search for it when there is none"),
+    "goodreads": ("Goodreads", "The book's page, or a search link when there is none"),
     "amazon": (
         "Amazon",
-        "The book's page on the Amazon store below, or a search there when there is none",
+        "The book's page on the Amazon store below, or a search link when there is none",
     ),
 }
 
@@ -389,8 +389,7 @@ TITLE_LINK_CHOICES = {
 def settings_text(guild_name: str, persistent: bool = True) -> str:
     """What the /settings panel says above its menus."""
     text = (
-        f"**BookBot settings for {discord.utils.escape_markdown(guild_name)}**\n"
-        "Changes apply to cards made from now on. Cards already sent keep their links."
+        f"**BookBot settings for {discord.utils.escape_markdown(guild_name)}**"
     )
     if not persistent:
         text += "\n-# These are forgotten when the bot restarts, because SETTINGS_DB isn't set."
@@ -400,7 +399,7 @@ def settings_text(guild_name: str, persistent: bool = True) -> str:
 def settings_view(settings: ServerSettings) -> discord.ui.View:
     """The /settings panel's menus, each showing the server's current choice."""
     title = discord.ui.Select(
-        placeholder="Card titles link to…",
+        placeholder="Book titles link to…",
         options=[
             discord.SelectOption(
                 label=f"Card titles link to {label}",
@@ -765,7 +764,7 @@ def help_text(application_id: int, support_url: str | None) -> str:
     """What /help says. Links are in <> so Discord doesn't add previews under them."""
     install = f"https://discord.com/oauth2/authorize?client_id={application_id}"
     text = (
-        "Put a book in curly braces in a message and I'll reply with a card about it: "
+        "Put a book in curly braces in a message and I'll reply with info and links: "
         "`{The Everlasting}`, or add the author if I find the wrong one: "
         "`{The Everlasting by Alix E. Harrow}`. "
         f"Up to {MAX_QUERIES_PER_MESSAGE} books in one message get one combined reply. "
@@ -777,8 +776,8 @@ def help_text(application_id: int, support_url: str | None) -> str:
         "• Editing your message updates the reply, and taking out the braces removes it\n"
         "\n"
         "**Settings**\n"
-        "People who can manage a server can use `/settings` to choose where card titles "
-        "link, and which Amazon store the links go to.\n"
+        "People who manage the server can use `/settings` to choose where book titles "
+        "link to, and for Amazon links, which Amazon store is used.\n"
         "\n"
         "**Add me**\n"
         f"<{install}>\n"
@@ -888,7 +887,7 @@ class BookBot(discord.Client):
         # manage the server. A server can let others use it, in Server Settings >
         # Integrations, which is why the panel doesn't check Manage Server itself.
         @self.tree.command(
-            name="settings", description="Choose where BookBot's links go in this server"
+            name="settings", description="Choose where BookBot's book title links go in this server"
         )
         @app_commands.allowed_installs(guilds=True, users=False)
         @app_commands.allowed_contexts(guilds=True, dms=False, private_channels=False)
