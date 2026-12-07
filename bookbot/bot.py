@@ -886,7 +886,7 @@ class BookBot(discord.Client):
         # Integrations, which is why the panel doesn't check Manage Server itself.
         @self.tree.command(
             name="settings",
-            description="Choose where book titles link and which Amazon store to use",
+            description="Choose where book titles link to and which Amazon store to use",
         )
         @app_commands.allowed_installs(guilds=True, users=False)
         @app_commands.allowed_contexts(guilds=True, dms=False, private_channels=False)
