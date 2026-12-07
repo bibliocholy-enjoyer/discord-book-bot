@@ -34,9 +34,6 @@ PEEK_BYTES = 16 * 1024
 CAPTCHA_PAUSE = 10 * 60
 # At most this many checks at once, to keep the requests to Amazon few.
 AT_ONCE = 2
-# A browser's. Amazon answered a User-Agent naming the bot with a captcha about half the
-# time, and one like this one with none, in a small test from a datacenter. A check is one
-# request for the start of a page, to send people to Amazon, so the owner chose this.
 USER_AGENT = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36"
     " (KHTML, like Gecko) Chrome/130 Safari/537.36"
