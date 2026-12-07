@@ -388,9 +388,7 @@ TITLE_LINK_CHOICES = {
 
 def settings_text(guild_name: str, persistent: bool = True) -> str:
     """What the /settings panel says above its menus."""
-    text = (
-        f"**BookBot settings for {discord.utils.escape_markdown(guild_name)}**"
-    )
+    text = f"**BookBot settings for {discord.utils.escape_markdown(guild_name)}**"
     if not persistent:
         text += "\n-# These are forgotten when the bot restarts, because SETTINGS_DB isn't set."
     return text
