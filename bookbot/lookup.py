@@ -71,16 +71,57 @@ def author_match(wanted: str, author_names: list[str]) -> int:
     return best
 
 
+def _numbers(text: str) -> set[str]:
+    return set(re.findall(r"\d+", _normalize(text)))
+
+
+def _has_query_numbers(query: str, book: Book) -> bool:
+    """Whether every number in the query is in the book's title or is its series position.
+
+    "conduit 3" reads almost exactly like "Conduit 2", but it asks for a different book.
+    """
+    have = _numbers(book.title)
+    if book.series_position is not None:
+        have |= _numbers(f"{book.series_position:g}")
+    return _numbers(query) <= have
+
+
+def _is_series_entry(query: str, book: Book) -> bool:
+    """Whether the query names the book's series and its place in it.
+
+    "the academy's conduit 1" is "The Academy's Conduit: An Isekai Adventure", number 1
+    in "The Academy's Conduit", though its title has no 1 in it. "book 1", "vol. 1" and
+    "#1" work too.
+    """
+    numbers = re.findall(r"\d+(?:\.\d+)?", query)
+    if len(numbers) != 1 or book.series_position is None or not book.series_name:
+        return False
+    if float(numbers[0]) != book.series_position:
+        return False
+    rest = re.sub(r"\b(book|vol|volume)\b", " ", _normalize(query.replace(numbers[0], " ")))
+    wanted, series = _without_article(" ".join(rest.split())), title_key(book.series_name)
+    return bool(wanted) and difflib.SequenceMatcher(None, wanted, series).ratio() >= 0.8
+
+
 def _plausible(hits: list[SearchHit], query: str) -> list[SearchHit]:
     """Drop hits the search engine only reached by ignoring words of the query.
 
     Those are usually unrelated books, unless the title still reads like the query: the
-    engine treats "Forget-Me-Not" as one word, so "forget me not" matches none of it.
+    engine treats "Forget-Me-Not" as one word, so "forget me not" matches none of it. A
+    title that differs only in a number is not close, though: it is another book in the
+    series, which is what the engine finds when it drops the number from the query. When
+    the query is a series and a number, the book at that place in the series is kept,
+    whatever its title.
     """
     return [
         hit
         for hit in hits
-        if hit.tokens_dropped == 0 or title_similarity(query, hit.book.title) >= TITLE_SIMILARITY
+        if hit.tokens_dropped == 0
+        or (
+            title_similarity(query, hit.book.title) >= TITLE_SIMILARITY
+            and _has_query_numbers(query, hit.book)
+        )
+        or _is_series_entry(query, hit.book)
     ]
 
 

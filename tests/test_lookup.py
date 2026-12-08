@@ -153,6 +153,73 @@ async def test_stretched_matches_count_as_not_found():
     assert result.alternatives == []
 
 
+async def test_stretched_match_with_another_number_is_not_found():
+    # The engine dropped the "3" and found the series' other books.
+    query = "the academy's conduit 3"
+    client = FakeClient(
+        {
+            (query, False): [
+                hit(1, "The Academy's Conduit 2", "Alex Prone", tokens_dropped=1),
+                hit(2, "The Academy's Conduit: An Isekai Adventure", "Alex Prone", 1),
+            ]
+        }
+    )
+    result = await find_book(client, query)
+    assert result.book is None
+
+
+async def test_stretched_match_keeps_a_title_with_the_query_number():
+    query = "the academys conduit 3"
+    client = FakeClient(
+        {(query, False): [hit(1, "The Academy's Conduit 3", "Alex Prone", tokens_dropped=1)]}
+    )
+    assert (await find_book(client, query)).book.id == 1
+
+
+async def test_stretched_match_accepts_the_number_as_series_position():
+    book = Book(id=1, title="Conduitt", series_name="Conduit", series_position=3.0)
+    client = FakeClient({("conduit 3", False): [SearchHit(book=book, tokens_dropped=1)]})
+    assert (await find_book(client, "conduit 3")).book.id == 1
+
+
+def series_hit(book_id, title, position, tokens_dropped=1):
+    book = Book(
+        id=book_id, title=title, series_name="The Academy's Conduit", series_position=position
+    )
+    return SearchHit(book=book, tokens_dropped=tokens_dropped)
+
+
+ACADEMY_SERIES = [
+    series_hit(1, "The Academy's Conduit: An Isekai Adventure", 1.0),
+    series_hit(2, "The Academy's Conduit 2", 2.0),
+    series_hit(6, "The Academy's Conduit 6: An Isekai Adventure", 6.0),
+]
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "the academy's conduit 1",
+        "academy's conduit 1",
+        "The Academy's Conduit book 1",
+        "the academy's conduit #1",
+        "the academys conduit vol. 1",
+    ],
+)
+async def test_series_and_number_finds_the_book_at_that_place(query):
+    # The first book's title has no 1 in it, so only its place in the series matches.
+    client = FakeClient({(query, False): ACADEMY_SERIES})
+    result = await find_book(client, query)
+    assert result.book.id == 1
+    assert [b.id for b in result.alternatives] == [1]
+
+
+async def test_series_and_number_needs_the_series_name():
+    query = "a different series 1"
+    client = FakeClient({(query, False): ACADEMY_SERIES})
+    assert (await find_book(client, query)).book is None
+
+
 async def test_no_hits_is_not_found():
     result = await find_book(FakeClient({}), "New Book by Jane Doe")
     assert result.book is None
