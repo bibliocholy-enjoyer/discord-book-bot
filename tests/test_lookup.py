@@ -153,6 +153,35 @@ async def test_stretched_matches_count_as_not_found():
     assert result.alternatives == []
 
 
+async def test_stretched_match_with_another_number_is_not_found():
+    # The engine dropped the "3" and found the series' other books.
+    query = "the academy's conduit 3"
+    client = FakeClient(
+        {
+            (query, False): [
+                hit(1, "The Academy's Conduit 2", "Alex Prone", tokens_dropped=1),
+                hit(2, "The Academy's Conduit: An Isekai Adventure", "Alex Prone", 1),
+            ]
+        }
+    )
+    result = await find_book(client, query)
+    assert result.book is None
+
+
+async def test_stretched_match_keeps_a_title_with_the_query_number():
+    query = "the academys conduit 3"
+    client = FakeClient(
+        {(query, False): [hit(1, "The Academy's Conduit 3", "Alex Prone", tokens_dropped=1)]}
+    )
+    assert (await find_book(client, query)).book.id == 1
+
+
+async def test_stretched_match_accepts_the_number_as_series_position():
+    book = Book(id=1, title="Conduitt", series_name="Conduit", series_position=3.0)
+    client = FakeClient({("conduit 3", False): [SearchHit(book=book, tokens_dropped=1)]})
+    assert (await find_book(client, "conduit 3")).book.id == 1
+
+
 async def test_no_hits_is_not_found():
     result = await find_book(FakeClient({}), "New Book by Jane Doe")
     assert result.book is None

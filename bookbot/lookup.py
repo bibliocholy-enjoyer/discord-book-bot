@@ -71,16 +71,37 @@ def author_match(wanted: str, author_names: list[str]) -> int:
     return best
 
 
+def _numbers(text: str) -> set[str]:
+    return set(re.findall(r"\d+", _normalize(text)))
+
+
+def _has_query_numbers(query: str, book: Book) -> bool:
+    """Whether every number in the query is in the book's title or is its series position.
+
+    "conduit 3" reads almost exactly like "Conduit 2", but it asks for a different book.
+    """
+    have = _numbers(book.title)
+    if book.series_position is not None:
+        have |= _numbers(f"{book.series_position:g}")
+    return _numbers(query) <= have
+
+
 def _plausible(hits: list[SearchHit], query: str) -> list[SearchHit]:
     """Drop hits the search engine only reached by ignoring words of the query.
 
     Those are usually unrelated books, unless the title still reads like the query: the
-    engine treats "Forget-Me-Not" as one word, so "forget me not" matches none of it.
+    engine treats "Forget-Me-Not" as one word, so "forget me not" matches none of it. A
+    title that differs only in a number is not close, though: it is another book in the
+    series, which is what the engine finds when it drops the number from the query.
     """
     return [
         hit
         for hit in hits
-        if hit.tokens_dropped == 0 or title_similarity(query, hit.book.title) >= TITLE_SIMILARITY
+        if hit.tokens_dropped == 0
+        or (
+            title_similarity(query, hit.book.title) >= TITLE_SIMILARITY
+            and _has_query_numbers(query, hit.book)
+        )
     ]
 
 
