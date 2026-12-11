@@ -12,15 +12,29 @@ def hit(book_id, title, author, tokens_dropped=0, users=0):
 
 
 class FakeClient:
-    """Returns canned hits keyed by (query, titles_only) and records the calls made."""
+    """Returns canned hits keyed by (query, titles_only) and records the calls made.
 
-    def __init__(self, responses):
+    `authors` maps an author search to the authors it finds, and `books` an author's ID
+    to their books.
+    """
+
+    def __init__(self, responses, authors=None, books=None):
         self.responses = responses
+        self.authors = authors or {}
+        self.books = books or {}
         self.calls = []
 
     async def search(self, query, *, titles_only=False, per_page=5):
         self.calls.append((query, titles_only))
         return self.responses.get((query, titles_only), [])
+
+    async def search_authors(self, name, *, per_page=5):
+        self.calls.append(("author", name))
+        return self.authors.get(name, [])
+
+    async def books_by_authors(self, author_ids):
+        self.calls.append(("books by", author_ids))
+        return [book for i in author_ids for book in self.books.get(i, [])]
 
 
 @pytest.mark.parametrize(
@@ -223,3 +237,74 @@ async def test_series_and_number_needs_the_series_name():
 async def test_no_hits_is_not_found():
     result = await find_book(FakeClient({}), "New Book by Jane Doe")
     assert result.book is None
+
+
+RENO = Author(id=7, name="Alex Reno")
+
+
+def reno_book(book_id, title, users=0, position=None):
+    return Book(
+        id=book_id,
+        title=title,
+        authors=[RENO],
+        users_count=users,
+        series_name="Princess ot the Void" if position else None,
+        series_position=position,
+    )
+
+
+RENO_BOOKS = [
+    reno_book(3, "Some Other Book", users=50),
+    reno_book(1, "Princess of the Void - Volume 1: Maekyon", users=16, position=1.0),
+    reno_book(2, "Princess of the Void - Volume 2: Sykora", users=4, position=2.0),
+]
+
+
+async def test_a_book_missing_from_search_is_found_among_its_authors_books():
+    client = FakeClient({}, authors={"Alex Reno": [RENO]}, books={7: RENO_BOOKS})
+    result = await find_book(client, "Princess of the Void by Alex Reno")
+    assert result.book.id == 1
+    assert [b.id for b in result.alternatives] == [1, 2]
+    assert client.calls[-2:] == [("author", "Alex Reno"), ("books by", [7])]
+
+
+async def test_the_authors_books_are_matched_by_number_and_full_title():
+    client = FakeClient({}, authors={"Alex Reno": [RENO]}, books={7: RENO_BOOKS})
+    result = await find_book(client, "Princess of the Void 2 by Alex Reno")
+    assert result.book.id == 2
+    full = "Princess of the Void - Volume 1: Maekyon by Alex Reno"
+    assert (await find_book(client, full)).book.id == 1
+
+
+async def test_an_exact_title_goes_ahead_of_a_more_popular_longer_one():
+    books = [reno_book(1, "Void Princess Returns", users=90), reno_book(2, "Void Princess")]
+    client = FakeClient({}, authors={"Alex Reno": [RENO]}, books={7: books})
+    result = await find_book(client, "Void Princess by Alex Reno")
+    assert [b.id for b in result.alternatives] == [2, 1]
+
+
+async def test_no_authors_book_by_that_title_is_not_found():
+    client = FakeClient({}, authors={"Alex Reno": [RENO]}, books={7: RENO_BOOKS})
+    assert (await find_book(client, "Princess of Dawn by Alex Reno")).book is None
+
+
+async def test_authors_books_are_not_searched_for_another_author():
+    other = Author(id=8, name="Alexandra Renfrew-Smith")
+    client = FakeClient({}, authors={"Alex Reno": [other]}, books={8: RENO_BOOKS})
+    assert (await find_book(client, "Princess of the Void by Alex Reno")).book is None
+    assert ("books by", [8]) not in client.calls
+
+
+async def test_authors_books_are_not_searched_when_the_search_finds_the_book():
+    client = FakeClient(
+        {("Dune", True): [hit(1, "Dune", "Frank Herbert")]},
+        authors={"Frank Herbert": [Author(id=1, name="Frank Herbert")]},
+    )
+    assert (await find_book(client, "Dune by Frank Herbert")).book.id == 1
+    assert client.calls == [("Dune", True)]
+
+
+async def test_no_author_in_the_query_means_no_author_search():
+    client = FakeClient({})
+    assert (await find_book(client, "Princess of the Void")).book is None
+    assert all(call[0] != "author" for call in client.calls)
