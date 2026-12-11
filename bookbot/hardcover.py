@@ -30,6 +30,27 @@ query SearchTitles($query: String!, $per_page: Int!) {
   ) { results }
 }
 """
+_SEARCH_AUTHORS = """
+query SearchAuthors($query: String!, $per_page: Int!) {
+  search(query: $query, query_type: "Author", per_page: $per_page, page: 1) { results }
+}
+"""
+# Shaped like a search document, so book_from_search_document can read it. Hardcover's
+# search index sometimes lacks a book its database has; this reaches it by its authors.
+_BOOKS_BY_AUTHORS = """
+query BooksByAuthors($ids: [Int!]!) {
+  books(
+    where: {contributions: {author_id: {_in: $ids}}, canonical_id: {_is_null: true}},
+    order_by: {users_count: desc}, limit: 100
+  ) {
+    id title description rating ratings_count users_count release_year pages image { url }
+    contributions { contribution author { id name } }
+    book_series(where: {featured: {_eq: true}}, limit: 1) {
+      position series { name primary_books_count }
+    }
+  }
+}
+"""
 # Two top-level fields, so this counts as two requests against the rate limit.
 _EXTERNAL_IDS = """
 query ExternalIds($book_id: Int!) {
@@ -167,6 +188,25 @@ class HardcoverClient:
                 tokens_dropped=(hit.get("text_match_info") or {}).get("num_tokens_dropped", 0),
             )
             for hit in results.get("hits", [])
+        ]
+
+    async def search_authors(self, name: str, *, per_page: int = 5) -> list[Author]:
+        data = await self._graphql(_SEARCH_AUTHORS, {"query": name, "per_page": per_page})
+        results = (data.get("search") or {}).get("results")
+        if results is None:
+            raise HardcoverError(f"author search returned no results object for {name!r}")
+        return [
+            Author(id=int(hit["document"]["id"]), name=hit["document"].get("name") or "")
+            for hit in results.get("hits", [])
+            if (hit.get("text_match_info") or {}).get("num_tokens_dropped", 0) == 0
+        ]
+
+    async def books_by_authors(self, author_ids: list[int]) -> list[Book]:
+        """Up to 100 books these authors contributed to, most popular first."""
+        data = await self._graphql(_BOOKS_BY_AUTHORS, {"ids": author_ids})
+        return [
+            book_from_search_document({**b, "featured_series": (b.get("book_series") or [None])[0]})
+            for b in data.get("books") or []
         ]
 
     async def external_ids(self, book_id: int) -> tuple[list[Edition], dict[int, str]]:

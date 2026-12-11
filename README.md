@@ -139,6 +139,12 @@ popular book whose title is the query give or take a leading "The" (`{everlastin
 *The Everlasting*). Punctuation is ignored when judging a match, so `{forget me not}` finds
 a title spelled *Forget-Me-Not*.
 
+Hardcover's search now and then lacks a book that Hardcover itself has. So when a query
+names an author and both searches come up empty, the bot finds the author and looks
+through their books for one whose title is, or starts with, the query's title:
+`{Princess of the Void by Alex Reno}` finds *Princess of the Void - Volume 1: Maekyon*,
+which Hardcover's search doesn't return. A query without an author can't use this.
+
 ## Running locally
 
 This starts the bot on your own computer. While the command is running, the bot is online

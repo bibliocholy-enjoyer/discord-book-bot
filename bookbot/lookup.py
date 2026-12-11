@@ -145,6 +145,43 @@ async def _find_by_title_and_author(
     return None
 
 
+def _is_title_of(title: str, book: Book) -> bool:
+    """Whether `title` is the book's title, or the start of it, or close to it.
+
+    "Princess of the Void" is "Princess of the Void - Volume 1: Maekyon".
+    """
+    if is_same_title(title, book.title) or _is_series_entry(title, book):
+        return True
+    if not _has_query_numbers(title, book):
+        return False
+    wanted, have = title_key(title), title_key(book.title)
+    return bool(wanted) and (
+        have.startswith(wanted + " ") or title_similarity(title, book.title) >= TITLE_SIMILARITY
+    )
+
+
+async def _find_among_authors_books(
+    client: HardcoverClient, title: str, author: str
+) -> LookupResult | None:
+    """Look through the author's books for the title.
+
+    Hardcover's search index sometimes lacks a book that its database has, while the
+    author is still indexed. Costs two requests, so it is the last resort.
+    """
+    authors = [a for a in await client.search_authors(author) if author_match(author, [a.name])]
+    if not authors:
+        return None
+    best = max(author_match(author, [a.name]) for a in authors)
+    ids = [a.id for a in authors if author_match(author, [a.name]) == best][:3]
+    books = [b for b in await client.books_by_authors(ids) if _is_title_of(title, b)]
+    if not books:
+        return None
+    # Already most popular first; a book whose title *is* the query goes ahead of those
+    # whose title only starts with it.
+    books.sort(key=lambda b: not is_same_title(title, b.title))
+    return LookupResult(book=books[0], alternatives=books[:MAX_ALTERNATIVES])
+
+
 async def _find_by_whole_query(client: HardcoverClient, query: str) -> LookupResult:
     # The default search ranks by text match, which buries a popular "The Everlasting"
     # under every obscure book titled exactly "Everlasting". The titles-only search ranks
@@ -171,11 +208,15 @@ async def find_book(client: HardcoverClient, query: str) -> LookupResult:
 
     Searching "Title by Author" verbatim tends to surface study guides and box sets, so
     when the query looks like it names an author we search the title alone and pick the
-    result by that author. If that finds nothing we search the whole query as written.
+    result by that author. If that finds nothing we search the whole query as written,
+    and if that finds nothing either, we look through the author's books.
     """
     split = split_title_author(query)
     if split:
         result = await _find_by_title_and_author(client, *split)
         if result:
             return result
-    return await _find_by_whole_query(client, query)
+    result = await _find_by_whole_query(client, query)
+    if result.book is None and split:
+        return await _find_among_authors_books(client, *split) or result
+    return result
