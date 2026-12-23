@@ -7,7 +7,7 @@ import discord
 import pytest
 
 from bookbot import settings as settingsmod
-from bookbot.bot import BookBot, SettingSelect
+from bookbot.bot import WELCOME, BookBot, SettingsButton, SettingSelect
 from bookbot.formatting import book_embed, fill_in_card
 from bookbot.hardcover import Book, Edition
 from bookbot.links import AMAZON_STORES, Links
@@ -111,6 +111,68 @@ async def test_settings_are_only_for_servers_that_added_the_bot(bot):
         await bot.handle_settings(interaction)
     assert [kwargs["ephemeral"] for _, kwargs in calls] == [True, True]
     assert all("added BookBot" in kwargs["args"][0] for _, kwargs in calls)
+
+
+# --- The welcome message -------------------------------------------------------------------
+
+
+@pytest.fixture
+def joined(bot, monkeypatch):
+    """Add the bot to a server with this system channel; returns what the owner was told."""
+
+    async def join(channel):
+        told = []
+
+        async def tell_owner(text):
+            told.append(text)
+
+        monkeypatch.setattr(bot, "tell_owner", tell_owner)
+        guild = SimpleNamespace(id=GUILD, name="RfM", member_count=5, system_channel=channel)
+        await bot.on_guild_join(guild)
+        return told
+
+    return join
+
+
+async def test_a_new_server_is_welcomed_with_a_settings_button(joined):
+    sent = []
+
+    async def send(text, view):
+        sent.append((text, view))
+
+    assert len(await joined(SimpleNamespace(send=send))) == 1
+    [(text, view)] = sent
+    assert text == WELCOME and len(text) <= 2000
+    [button] = view.children
+    assert isinstance(button, SettingsButton)
+    assert view.is_persistent()
+
+
+async def test_no_welcome_where_the_bot_cannot_post_one(joined):
+    async def send(text, view):
+        raise discord.Forbidden(SimpleNamespace(status=403, reason="Forbidden"), "no")
+
+    # Either way the owner still hears about the new server.
+    assert len(await joined(None)) == 1
+    assert len(await joined(SimpleNamespace(send=send))) == 1
+
+
+@pytest.mark.parametrize("manager", [True, False])
+async def test_the_settings_button_is_only_for_people_who_manage_the_server(bot, manager):
+    calls = []
+    interaction = settings_interaction(bot, calls)
+    interaction.permissions = discord.Permissions(manage_guild=manager)
+    await SettingsButton().callback(interaction)
+    [(name, kwargs)] = calls
+    assert name == "send_message" and kwargs["ephemeral"] is True
+    if manager:
+        assert menus(kwargs["view"]) == {"title_link": "hardcover", "amazon_store": "us"}
+    else:
+        assert "Only people who can manage" in kwargs["args"][0]
+        assert "view" not in kwargs
+
+
+# --- Choosing in the panel -----------------------------------------------------------------
 
 
 async def choose(bot, name, value):

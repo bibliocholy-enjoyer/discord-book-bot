@@ -59,6 +59,15 @@ MATCHES_REMEMBERED_FOR = 60 * 60
 # the query from again, and the reply can only be edited through its interaction token,
 # which Discord expires after 15 minutes, so the button has to be removed before then.
 COMMAND_REPLY_EXPIRES_AFTER = 14 * 60
+# Posted once in a server that has just added the bot, above a button that opens the
+# /settings panel. Everyone in the channel can see it. See BookBot.welcome.
+WELCOME = (
+    "Thanks for adding BookBot! Put a book in curly braces in any message, like "
+    "`{The Everlasting}`, and I'll reply with info and links.\n"
+    "\n"
+    "If you manage this server, you can choose where book titles link to and which Amazon "
+    "store to use. You can change these any time with `/settings`."
+)
 # Added to a /book reply in a server that hasn't used {…}, once for each person there.
 BOOK_TIP = (
     "-# Tip: You can also type {Book Title} or {Book Title by Author} in any message, "
@@ -432,10 +441,11 @@ class SettingSelect(
 ):
     """One menu of the /settings panel, which saves a server's choice as soon as it is made.
 
-    Only whoever opened the panel can see it, and only someone allowed to use /settings
-    can open one: Discord sees to that (Manage Server, unless the server has changed who
-    may use the command), so the menu doesn't check again. It keeps working after a
-    restart, since the setting's name is in its custom_id.
+    Only whoever opened the panel can see it, and only someone allowed to can open one,
+    so the menu doesn't check again. For /settings, Discord sees to that (Manage Server,
+    unless the server has changed who may use the command); SettingsButton checks for
+    itself. The menu keeps working after a restart, since the setting's name is in its
+    custom_id.
     """
 
     def __init__(self, name: str, select: discord.ui.Select):
@@ -470,6 +480,47 @@ class SettingSelect(
             content=settings_text(guild.name, bot.settings.persistent),
             view=settings_view(settings),
         )
+
+
+class SettingsButton(discord.ui.DynamicItem[discord.ui.Button], template=r"bookbot:settings"):
+    """Opens the /settings panel from the welcome message.
+
+    Everyone who sees the message can click it, so unlike the command it has to check for
+    Manage Server itself. It keeps working after a restart, like the other buttons.
+    """
+
+    def __init__(self):
+        super().__init__(
+            discord.ui.Button(
+                label="Settings",
+                emoji="⚙️",
+                style=discord.ButtonStyle.secondary,
+                custom_id="bookbot:settings",
+            )
+        )
+
+    @classmethod
+    async def from_custom_id(
+        cls, interaction: discord.Interaction, item: discord.ui.Button, match: re.Match[str]
+    ):
+        return cls()
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        if not interaction.permissions.manage_guild:
+            await interaction.response.send_message(
+                "Only people who can manage this server can change its settings.",
+                ephemeral=True,
+            )
+            return
+        bot: BookBot = interaction.client
+        await bot.show_settings(interaction, interaction.guild)
+
+
+def welcome_view() -> discord.ui.View:
+    """The button under the welcome message."""
+    view = discord.ui.View(timeout=None)
+    view.add_item(SettingsButton())
+    return view
 
 
 def error_key(error: Exception) -> str:
@@ -860,7 +911,9 @@ class BookBot(discord.Client):
         self._session = aiohttp.ClientSession()
         self.hardcover = HardcoverClient(self._session, self.config.hardcover_token)
         self.amazon = AmazonLinks(self._session, self.settings, self.count_amazon_check)
-        self.add_dynamic_items(DeleteButton, WrongBookButton, MatchSelect, SettingSelect)
+        self.add_dynamic_items(
+            DeleteButton, WrongBookButton, MatchSelect, SettingSelect, SettingsButton
+        )
 
         if self._owner_id is None:
             app = await self.application_info()
@@ -1592,6 +1645,10 @@ class BookBot(discord.Client):
                 "Settings are for servers that have added BookBot.", ephemeral=True
             )
             return
+        await self.show_settings(interaction, guild)
+
+    async def show_settings(self, interaction: discord.Interaction, guild: discord.Guild) -> None:
+        """Answer with the settings panel, visible only to the person who asked."""
         settings = await self.settings.for_server(guild.id)
         await interaction.response.send_message(
             settings_text(guild.name, self.settings.persistent),
@@ -2091,7 +2148,23 @@ class BookBot(discord.Client):
     # --- Telling the owner where the bot is -----------------------------------------------
 
     async def on_guild_join(self, guild: discord.Guild) -> None:
+        await self.welcome(guild)
         await self._server_changed("Added to", guild)
+
+    async def welcome(self, guild: discord.Guild) -> None:
+        """Say hello in a server that just added the bot, and point out its settings.
+
+        Only in the channel the server picked for Discord's own notices, such as who has
+        joined. Without one the bot can post in, it says nothing: any other channel would
+        be a guess, and might be one for announcements or rules.
+        """
+        channel = guild.system_channel
+        if channel is None:
+            return
+        try:
+            await channel.send(WELCOME, view=welcome_view())
+        except discord.HTTPException as error:
+            log.info("Could not post the welcome message in server %s: %s", guild.id, error)
 
     async def on_guild_remove(self, guild: discord.Guild) -> None:
         await self._server_changed("Removed from", guild)
