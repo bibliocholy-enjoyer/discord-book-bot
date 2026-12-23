@@ -63,10 +63,12 @@ COMMAND_REPLY_EXPIRES_AFTER = 14 * 60
 # /settings panel. Everyone in the channel can see it. See BookBot.welcome.
 WELCOME = (
     "Thanks for adding BookBot! Put a book in curly braces in any message, like "
-    "`{The Everlasting}`, and I'll reply with info and links.\n"
+    "`{The Everlasting}` or `{Charlotte's Reject by KR Treadway}`, and I'll reply with "
+    "info and links. You can mention up to five books in one message, or summon book info "
+    "directly with `/book`.\n"
     "\n"
-    "If you manage this server, you can choose where book titles link to and which Amazon "
-    "store to use. You can change these any time with `/settings`."
+    "If you manage this server, you can use `/settings` to choose where book titles link "
+    "to (Hardcover, Amazon, or Goodreads), and which Amazon store to use (US, UK, etc.)."
 )
 # Added to a /book reply in a server that hasn't used {…}, once for each person there.
 BOOK_TIP = (
@@ -508,7 +510,7 @@ class SettingsButton(discord.ui.DynamicItem[discord.ui.Button], template=r"bookb
     async def callback(self, interaction: discord.Interaction) -> None:
         if not interaction.permissions.manage_guild:
             await interaction.response.send_message(
-                "Only people who can manage this server can change its settings.",
+                "Only people who can manage this server can change BookBot's settings.",
                 ephemeral=True,
             )
             return
