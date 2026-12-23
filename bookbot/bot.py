@@ -389,10 +389,13 @@ TITLE_LINK_CHOICES = {
         "Hardcover",
         "Or Goodreads or Amazon when Hardcover has no cover or blurb for the book",
     ),
-    "goodreads": ("Goodreads", "The book's page, or a search link when there is none"),
+    "goodreads": (
+        "Goodreads",
+        "Or a Goodreads search link when a direct link isn't available",
+    ),
     "amazon": (
         "Amazon",
-        "The book's page on the Amazon store below, or a search link when there is none",
+        "Or an Amazon search link when a direct link isn't available",
     ),
 }
 
