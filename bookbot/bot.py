@@ -494,7 +494,7 @@ class SettingsButton(discord.ui.DynamicItem[discord.ui.Button], template=r"bookb
     def __init__(self):
         super().__init__(
             discord.ui.Button(
-                label="Settings",
+                label="BookBot settings",
                 emoji="⚙️",
                 style=discord.ButtonStyle.secondary,
                 custom_id="bookbot:settings",

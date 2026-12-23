@@ -154,7 +154,7 @@ It should log `Connected as <name> in 1 server(s)`. Then, in a server the bot is
 - `/settings` → a private panel; pick "Amazon store: amazon.co.uk", then `{Dune}` → a card
   whose link says "Amazon UK"
 - Remove the bot from the server and add it again → a welcome message in the server's
-  system messages channel, whose **Settings** button opens the same panel
+  system messages channel, whose **BookBot settings** button opens the same panel
 - Edit `{Dune}` to `{Circe}` in a message → its reply changes to Circe, in place
 
 To check lookups without Discord:
