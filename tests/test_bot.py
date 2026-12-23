@@ -395,7 +395,12 @@ async def test_help_is_private_and_links_to_installing_and_support():
     assert name == "send_message" and kwargs["ephemeral"] is True
     assert "<https://discord.com/oauth2/authorize?client_id=123>" in text
     assert text.endswith("<https://discord.gg/abc>")
-    assert f"Up to {MAX_QUERIES_PER_MESSAGE} books" in text
+
+
+def test_help_and_the_welcome_message_give_the_real_limit_on_books():
+    assert MAX_QUERIES_PER_MESSAGE == 5  # if this changes, so must the "five" in both
+    for text in (botmod.help_text(123, None), botmod.WELCOME):
+        assert "up to five books in one message" in text
 
 
 def test_help_leaves_out_support_when_there_is_no_server():

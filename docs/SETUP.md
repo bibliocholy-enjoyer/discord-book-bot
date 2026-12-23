@@ -111,7 +111,7 @@ Adding it to a server asks for six permissions and nothing else:
 | Permission | Why |
 |---|---|
 | View Channels | See messages, to spot `{…}` |
-| Send Messages | Post the reply |
+| Send Messages | Post the reply, and a welcome message when first added |
 | Send Messages in Threads | Reply inside threads |
 | Embed Links | Show the book card; replies fail without it |
 | Read Message History | Attach the reply to the message that asked |
@@ -153,6 +153,8 @@ It should log `Connected as <name> in 1 server(s)`. Then, in a server the bot is
 - 🗑️ → deletes the reply
 - `/settings` → a private panel; pick "Amazon store: amazon.co.uk", then `{Dune}` → a card
   whose link says "Amazon UK"
+- Remove the bot from the server and add it again → a welcome message in the server's
+  system messages channel, whose **BookBot settings** button opens the same panel
 - Edit `{Dune}` to `{Circe}` in a message → its reply changes to Circe, in place
 
 To check lookups without Discord:

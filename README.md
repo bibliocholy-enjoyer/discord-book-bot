@@ -26,6 +26,9 @@ Try it out on [the BookBot HQ Discord server](https://discord.gg/6qjApAQ556), or
 - `/settings` lets people who can manage a server choose where card titles link
   (Hardcover, Goodreads or Amazon) and which Amazon store the links go to, such as
   Amazon UK. See [Amazon stores](#amazon-stores).
+- When it is added to a server, the bot posts one short welcome message, with a button that
+  opens the same settings. It goes in the server's system messages channel (where Discord
+  says who has joined); if there isn't one, or the bot can't post there, it is skipped.
 - The card's title links to the book on Hardcover, unless the server chose otherwise in
   `/settings`, or Hardcover has no cover or no
   blurb for it. Then it links to the book's Goodreads page, or its Amazon page, instead,

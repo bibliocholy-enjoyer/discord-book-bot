@@ -117,7 +117,8 @@ A server can change two things with `/settings`: where the title links (always G
 or always Amazon, instead), and which Amazon store the links go to. For a store other
 than amazon.com, the bot first checks that the book's page is there, as the
 [README](../README.md#amazon-stores) describes, which can add up to 2 seconds the first
-time a book is asked for in that store.
+time a book is asked for in that store. The message the bot posts when a server adds it
+(`WELCOME` in `bookbot/bot.py`) has a button that opens the same panel.
 
 This is the friendliest part of the code to experiment with. It is all in
 `bookbot/formatting.py`, which has its own guide at the top. You can see a sample reply

@@ -555,7 +555,9 @@ async def test_the_owner_hears_when_the_bot_joins_or_leaves_a_server(bot):
     bot._owner_id = 7
     bot.get_user = lambda user_id: SimpleNamespace(send=send)
     bot._connection._guilds = {1: object()}
-    await bot.on_guild_join(SimpleNamespace(id=1, name="Book_Club", member_count=40))
+    await bot.on_guild_join(
+        SimpleNamespace(id=1, name="Book_Club", member_count=40, system_channel=None)
+    )
     await bot.on_guild_remove(SimpleNamespace(id=2, name="Gone", member_count=None))
     assert told == [
         "Added to the server **Book\\_Club**, which has 40 members. The bot is now in 1 server.",
