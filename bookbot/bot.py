@@ -38,7 +38,7 @@ from .links import (
     title_and_author,
 )
 from .lookup import LookupResult, find_book
-from .parsing import MAX_QUERIES_PER_MESSAGE, extract_queries
+from .parsing import extract_queries
 from .sentiment import score_message
 from .settings import DEFAULTS, ServerSettings, SettingsDB
 from .stats import OWNER_CHOICES, Report, Section, gather
@@ -815,11 +815,10 @@ def help_text(application_id: int, support_url: str | None) -> str:
     """What /help says. Links are in <> so Discord doesn't add previews under them."""
     install = f"https://discord.com/oauth2/authorize?client_id={application_id}"
     text = (
-        "Put a book in curly braces in a message and I'll reply with info and links: "
-        "`{The Everlasting}`, or add the author if I find the wrong one: "
-        "`{The Everlasting by Alix E. Harrow}`. "
-        f"Up to {MAX_QUERIES_PER_MESSAGE} books in one message get one combined reply. "
-        "`/book` does the same lookup as a command.\n"
+        "Put a book in curly braces in any message, like `{The Everlasting}` or "
+        "`{Charlotte's Reject by KR Treadway}`, and I'll reply with info and links. "
+        "You can mention up to five books in one message, or summon book info directly "
+        "with `/book`.\n"
         "\n"
         "**On a reply**\n"
         "• **Wrong book?** shows the other matches, just to you\n"
@@ -827,8 +826,9 @@ def help_text(application_id: int, support_url: str | None) -> str:
         "• Editing your message updates the reply, and taking out the braces removes it\n"
         "\n"
         "**Settings**\n"
-        "People who manage the server can use `/settings` to choose where book titles "
-        "link to, and for Amazon links, which Amazon store is used.\n"
+        "If you manage a server, you can use `/settings` there to choose where book titles "
+        "link to (Hardcover, Amazon, or Goodreads), and which Amazon store to use (US, UK, "
+        "etc.).\n"
         "\n"
         "**Add me**\n"
         f"<{install}>\n"
