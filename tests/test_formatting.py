@@ -115,6 +115,17 @@ def test_genres_follow_the_title_when_year_and_pages_are_unknown():
     assert embed.description.split("\n")[0] == "Fantasy, Romance"
 
 
+def test_genres_in_other_languages_give_way_to_english_ones():
+    genres = ["Paranormal", "ロマンチックコメディ", "Commedia romantica", "Romantic Comedy"]
+    embed = book_embed(Book(id=7, title="Solo", genres=genres), LINKS)
+    assert embed.description.split("\n")[0] == "Paranormal, Romantic Comedy"
+
+
+def test_genres_in_other_languages_are_shown_when_there_are_no_english_ones():
+    embed = book_embed(Book(id=7, title="Solo", genres=["Powieść", "Narrativa"]), LINKS)
+    assert embed.description.split("\n")[0] == "Powieść, Narrativa"
+
+
 def test_not_found_line_escapes_markdown_and_links_searches():
     line = not_found_line("**Bold** & Brash")
     assert r"\*\*Bold\*\*" in line
