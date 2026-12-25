@@ -49,6 +49,7 @@ What is known about a book
     book.series_position  2.0, or None
     book.series_length    3, the number of main books in the series, or None
     book.genres           ["Fantasy", "Romance", ...], most relevant first; may be empty
+                          or include other languages (genres_text leaves those out)
     book.description      the blurb, often several paragraphs, or None
     book.rating           average rating on Hardcover out of 5, e.g. 4.34, or None
     book.ratings_count    how many ratings that average is from
@@ -68,6 +69,7 @@ import re
 
 import discord
 
+from .genres import english_genres
 from .hardcover import Book
 from .links import (
     US_STORE,
@@ -246,8 +248,8 @@ def series_text(book: Book) -> str:
 
 
 def genres_text(book: Book) -> str:
-    """The first few genres: "Fantasy, Romance"."""
-    return ", ".join(book.genres[:MAX_GENRES])
+    """The first few genres that are in English: "Fantasy, Romance"."""
+    return ", ".join(english_genres(book.genres)[:MAX_GENRES])
 
 
 def facts_text(book: Book) -> str:
