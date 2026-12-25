@@ -1,4 +1,4 @@
-"""Leaves out a book's genres that aren't in English.
+"""Picks out which of a book's genres are in English.
 
 Hardcover merges the genres of a book's translations into one list without saying which
 language each is in, so an English book can come back as "Paranormal, ロマンチックコメディ,
@@ -8,6 +8,9 @@ Commedia romantica, ...". Hardcover has nothing to filter on, so this goes by th
   well as accents ("Épique"). It also drops a few rare English ones ("Pokémon (Game)"),
   which only means that the card shows the book's next genre instead.
 - Names in plain letters ("Avventura") are looked up in FOREIGN_GENRES, below.
+
+A book with no English genres at all keeps the ones it has (see genres_text in
+formatting.py).
 
 If a genre that isn't in English still shows up on a card, add it to FOREIGN_GENRES.
 """

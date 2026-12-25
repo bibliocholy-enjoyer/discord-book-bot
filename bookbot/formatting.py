@@ -248,8 +248,12 @@ def series_text(book: Book) -> str:
 
 
 def genres_text(book: Book) -> str:
-    """The first few genres that are in English: "Fantasy, Romance"."""
-    return ", ".join(english_genres(book.genres)[:MAX_GENRES])
+    """The first few genres: "Fantasy, Romance".
+
+    Those that aren't in English are left out, unless the book has no others.
+    """
+    genres = english_genres(book.genres) or book.genres
+    return ", ".join(genres[:MAX_GENRES])
 
 
 def facts_text(book: Book) -> str:

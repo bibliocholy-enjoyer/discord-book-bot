@@ -110,7 +110,8 @@ Everlasting*. `bookbot/lookup.py` holds the rules the bot uses to choose, and th
 With a book chosen, the bot builds the three links (Hardcover, Goodreads, Amazon) and
 lays out the card: title and author, then the series ("#1 of 3"), then year, page count
 and genres, then the links, with the cover alongside. (Hardcover mixes in genres from a
-book's translations; `bookbot/genres.py` leaves out those not in English.) The title links to the book on Hardcover,
+book's translations; `bookbot/genres.py` leaves out those not in English, unless
+the book has no others.) The title links to the book on Hardcover,
 unless Hardcover is missing its cover or blurb; then it goes to Goodreads or Amazon (a
 Goodreads search, if the bot doesn't know the book's page on either).
 
